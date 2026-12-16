@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+# OpenRC service: feed /sys/module/passport_handoff/parameters/alive every 15 s.
+# Starts in the boot runlevel (well within the 180 s initrd deadman window) and
+# stops cleanly during OpenRC shutdown so pings cease before passport-mb-end runs.
+
+name="passport-alive"
+description="BlackBerry Passport hand-off watchdog keep-alive daemon"
+
+command="/usr/sbin/passport-alive"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+
+depend() {
+	after localmount
+	keyword -docker -lxc -podman -systemd-nspawn
+}
+
+start_pre() {
+	if [ ! -w /sys/module/passport_handoff/parameters/alive ]; then
+		ewarn "passport_handoff alive parameter not present; skipping"
+		return 1
+	fi
+}

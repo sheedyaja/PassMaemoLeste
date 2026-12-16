@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from Passport Linux launcher/initrd/mb-end and
+# image/files/usr/lib/systemd/system-shutdown/50-passport-mb-end (upstream commit 015cc4b4)
+# and PassDroid parts/02-boot-glue/mb-end-android, GPL-3.0-or-later.
+#
+# passport-mb-end REASON: end Maemo Leste and return the BlackBerry Passport to BB10.
+# On the Passport the only safe way back to BB10 is the hand-off driver's own exit:
+# stop petting the PMIC watchdog so it resets the phone back into BB10 (~100 s later).
+# Both halt/poweroff and reboot end here and never reach raw reboot()/poweroff syscalls.
+#
+# Sequence:
+#   1. sync
+#   2. Emergency remount read-only via /proc/sysrq-trigger (u), wait 3 s, sync again
+#      (works regardless of kernel.sysrq; guarantees ext4 is clean before watchdog reset)
+#   3. deadman=1 (latched in passport_handoff driver)
+#   4. unbind passport-handoff platform driver
+#   5. sleep 120 to hold init until the PMIC watchdog resets the phone
+#
+# Host test overrides (unset on the phone):
+#   MB_ROOT  prefix for absolute paths
+#   MB_HOLD  seconds for final hold (default 120)
+#   MB_WAIT  seconds after SysRq-u before second sync (default 3)
+
+R=${MB_ROOT:-}
+HOLD=${MB_HOLD:-120}
+WAIT=${MB_WAIT:-3}
+REASON=${1:-shutdown}
+P="$R/sys/module/passport_handoff/parameters"
+
+[ -w "$P/deadman" ] || exit 0
+
+echo "mb-end: openrc $REASON, unbinding passport-handoff" > "$R/dev/kmsg" 2>/dev/null || true
+
+sync
+# Emergency remount read-only of every filesystem (needs CONFIG_MAGIC_SYSRQ).
+echo u > "$R/proc/sysrq-trigger" 2>/dev/null || true
+sleep "$WAIT"
+sync
+
+# deadman=1 (1 s without an alive write) stops PMIC pets even if unbind blocks; latched in driver.
+echo 1 > "$P/deadman"
+for d in "$R"/sys/bus/platform/drivers/passport-handoff/*handoff*; do
+	[ -e "$d" ] && echo "${d##*/}" > "$R/sys/bus/platform/drivers/passport-handoff/unbind"
+done
+
+# Hold init here until the PMIC watchdog resets the phone back to BB10.
+sleep "$HOLD"

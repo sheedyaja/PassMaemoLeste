@@ -1,0 +1,17 @@
+Source: leste-config-passport
+Section: misc
+Priority: optional
+Maintainer: BlackBerry Passport Leste Port <passport-leste@localhost>
+Build-Depends: debhelper (>= 10), config-package-dev (>= 5.0)
+Standards-Version: 4.6.2
+
+Package: leste-config-passport
+Architecture: all
+Section: misc
+Depends: ${misc:Depends}, leste-config-common, openrc, iw
+Provides: ${diverted-files}
+Conflicts: ${diverted-files}
+Description: Maemo Leste configurations - BlackBerry Passport
+ This package contains device-specific OpenRC services, shutdown hand-off
+ hooks, GPU power management rules, and Mesa environment configuration for
+ Maemo Leste on the BlackBerry Passport (MSM8974 Pro).

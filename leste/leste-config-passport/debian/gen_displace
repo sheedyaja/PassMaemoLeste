@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copied from upstream Maemo Leste leste-config (debian/gen_displace).
+
+grep 'Package: ' control | cut -d' ' -f2 | while read -r pkg; do
+	printf "%s/* /\n" "$pkg" > "${pkg}.install"
+
+	(
+		cd "../${pkg}" || exit 1
+		find . -type f -name "*.leste" | sort | cut -c2-
+	) > "${pkg}.displace"
+done

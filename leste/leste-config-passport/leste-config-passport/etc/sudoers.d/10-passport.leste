@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The user account has a locked password (key-only SSH); allow sudo without a password.
+# Mirrors upstream Passport Linux (/etc/sudoers.d/10-passport).
+user ALL=(ALL) NOPASSWD: ALL

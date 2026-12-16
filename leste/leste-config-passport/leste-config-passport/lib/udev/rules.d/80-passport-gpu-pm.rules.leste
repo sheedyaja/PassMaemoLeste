@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from Passport Linux image/files/etc/tmpfiles.d/passport-gpu-on.conf
+# and passport-gpu-autosuspend.conf (upstream commit 015cc4b4), GPL-3.0-or-later.
+#
+# GPU always on + 3000 ms autosuspend delay: without this the Passport wedged at ~3 min
+# (PMIC IRQ trap / RPM ack timeouts) and the 66 ms default gave GPU lockups.
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="fdb00000.gpu", ATTR{power/autosuspend_delay_ms}="3000", ATTR{power/control}="on"

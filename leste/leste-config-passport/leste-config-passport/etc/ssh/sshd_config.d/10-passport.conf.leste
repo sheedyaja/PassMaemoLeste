@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Key-only SSH for BlackBerry Passport (matches upstream Passport Linux image/mk-rootfs.sh).
+# Neither root nor user has a password; SSH must never accept password authentication.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no

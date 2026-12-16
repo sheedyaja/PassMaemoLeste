@@ -1,0 +1,45 @@
+# --- Secrets / device identity (never commit) ---
+leste/boot/wifi.txt
+wifi.txt
+*.pem
+*.key
+id_*
+!id_*.pub.example
+known_hosts*
+authorized_keys*
+P
+**/P
+*imei*
+*IMEI*
+*serial*
+*.env
+
+# --- Firmware, kernels, blobs, archives ---
+*.bin
+*.mbn
+*.img
+*.xz
+*.tar
+*.tar.*
+*.tgz
+*.deb
+*.zip
+leste/boot/kit/
+leste/debos/local-debs/
+leste/debos/out/
+leste/debos/keyrings/
+
+# --- Logs and screenshots (contain MACs / IPs) ---
+*.log
+leste/logs-net/
+logs-boot*/
+logs-boot*
+leste/*.png
+
+# --- Build output / OS / Python ---
+build/
+out/
+*.o
+.DS_Store
+__pycache__/
+*.pyc

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Passport's power key is dead, and Maemo's MCE wakes a blanked screen and unlocks touch only with it: keep the
+# display on (inhibit_blank_mode 3 = stay on; a one-hour blank timeout was ignored on 2026-12-15) and the touch lock off. Per user, every session (idempotent).
+G=$(command -v gconftool-2 || command -v gconftool)
+if [ -n "$G" ]; then
+  $G -s /system/osso/dsm/display/inhibit_blank_mode -t int 3
+  $G -s /system/osso/dsm/display/display_blank_timeout -t int 600
+  $G -s /system/osso/dsm/display/display_dim_timeout -t int 300
+  $G -s /system/osso/dsm/locks/touchscreen_keypad_autolock_enabled -t bool false
+  $G -s /system/osso/dsm/locks/device_autolock_enabled -t bool false
+fi > /dev/null 2>&1

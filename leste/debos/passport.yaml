@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# debos recipe: Maemo Leste (Devuan Excalibur) armhf rootfs tarball for
+# the BlackBerry Passport (MSM8974 Pro, Adreno 330).
+#
+# Based on debos-leste (rootfs-maemo-leste.yaml, devices/mapphone/, devices/n900/,
+# and the Freedreno userspace bits of devices/qcom/).
+#
+# Output: a rootfs tarball only (no disk image, no boot partition, no bootloader).
+# BB10's qload loads zImage, initrd and dtb directly; the rootfs tarball is
+# unpacked onto the microSD card's ext4 root partition (label: leste-root).
+#
+# Note: Do NOT install qcom-openrc-init, rmtfs, tqftpserv, protection-domain-mapper,
+# hexagonrpcd or droid-juicer here. The Passport adopts BB10's running modem and
+# must never write to eMMC or modem EFS/NV.
+
+{{- $architecture := or .architecture "armhf" -}}
+{{- $debian_suite := or .debian_suite "excalibur" -}}
+{{- $environment := or .environment "hildon" -}}
+{{- $device := or .device "passport" -}}
+{{- $hostname := or .hostname "passport-leste" -}}
+{{- $username := or .username "user" -}}
+{{- $contrib := or .contrib "true" -}}
+{{- $nonfree := or .nonfree "true" -}}
+{{- $enable_ssh_server := or .enable_ssh_server "true" -}}
+{{- $enable_screen_lock := or .enable_screen_lock "true" -}}
+{{- $mirror := or .mirror "https://pkgmaster.devuan.org/merged" -}}
+{{- $keyring_file := or .keyring_file "/debos-leste/keyrings/devuan-keyring/keyrings/devuan-archive-keyring.gpg" -}}
+{{- $local_debs := or .local_debs "" -}}
+{{- $output := or .output "maemo-leste-excalibur-passport-armhf-rootfs.tar.xz" }}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: debootstrap
+    suite: {{ $debian_suite }}
+    components:
+      - main
+{{ if eq $contrib "true" }}
+      - contrib
+{{ end }}
+{{ if eq $nonfree "true" }}
+      - non-free
+      - non-free-firmware
+{{ end }}
+    mirror: {{ $mirror }}
+    variant: minbase
+    keyring-package: devuan-keyring
+    keyring-file: {{ $keyring_file }}
+
+  - action: run
+    chroot: true
+    description: Speed up dpkg inside build root
+    command: echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/force-unsafe-io
+
+  - action: run
+    chroot: true
+    description: Retry flaky package downloads (build-time only, removed at the end)
+    command: printf 'Acquire::Retries "10";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' > /etc/apt/apt.conf.d/80-passport-build-retries
+
+  - action: run
+    chroot: true
+    description: Divert invoke-rc.d and disable service starts in chroot
+    command: |
+      dpkg-divert --add --local --divert /usr/sbin/invoke-rc.d.chroot --rename /usr/sbin/invoke-rc.d
+      cp /bin/true /usr/sbin/invoke-rc.d
+      printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+      chmod +x /usr/sbin/policy-rc.d
+
+  - action: apt
+    recommends: true
+    description: Install bootstrap HTTP/TLS tools
+    packages:
+      - ca-certificates
+      - wget
+
+  - action: run
+    chroot: true
+    description: Download and install Maemo Leste Archive Keyring
+    command: |
+      wget -q "https://maedevu.maemo.org/leste/pool/main/m/maemo-keyring/maemo-keyring_2026.0%2B4m7_all.deb" -O /tmp/maemo-archive-keyring.deb
+      dpkg -i /tmp/maemo-archive-keyring.deb
+      rm -f /tmp/maemo-archive-keyring.deb
+
+  - action: run
+    chroot: true
+    description: Configure Devuan updates/security and Maemo Leste APT repositories
+    command: |
+      echo "deb {{ $mirror }} {{ $debian_suite }}-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list
+      echo "deb {{ $mirror }} {{ $debian_suite }}-security main contrib non-free non-free-firmware" >> /etc/apt/sources.list
+      echo "deb https://maedevu.maemo.org/leste {{ $debian_suite }} main contrib non-free" >> /etc/apt/sources.list
+
+  - action: apt
+    recommends: true
+    update: true
+    description: Install OpenRC and core Maemo Leste base packages
+    packages:
+      - openrc
+      - gnupg
+      - wget
+      - leste-config-common
+
+  - action: apt
+    recommends: true
+    description: Install base OS, Leste networking stack, and utilities
+    packages:
+      - apt-utils
+      - apt-transport-https
+      - alsa-utils
+      - busybox-static
+      - ca-certificates
+      - console-setup
+      - e2fsprogs
+      - fake-hwclock
+      - firmware-linux-free
+      - haveged
+      - ifupdown
+      - isc-dhcp-client
+      - iw
+      - less
+      - locales
+      - mawk
+      - net-tools
+      - netcat-openbsd
+      - ntpsec-ntpdate
+      - openssh-client
+      - rsync
+      - rsyslog
+      - sudo
+      - wireless-regdb
+      - wireless-tools
+      - wpasupplicant
+      - zstd
+      - hildon-meta-core
+
+{{ if eq $environment "hildon" }}
+  - action: apt
+    recommends: true
+    description: Install Hildon desktop metapackage and Freedreno/X11 userspace
+    packages:
+      - hildon-meta
+      - hildon-application-manager
+      - libdrm-freedreno1
+      - libegl-mesa0
+      - libgles2
+      - xserver-xorg-input-libinput
+      - hildon-theme-marina
+      - xdotool
+      - scrot
+{{ end }}
+
+{{ if eq $enable_ssh_server "true" }}
+  - action: apt
+    recommends: true
+    description: Install OpenSSH server (required for Wi-Fi SSH debugging; no USB)
+    packages:
+      - openssh-server
+{{ end }}
+
+{{ if $local_debs }}
+  - action: overlay
+    description: Stage local Passport .deb packages (leste-config-passport, linux-image-7.3-passport)
+    source: {{ $local_debs }}
+    destination: /var/cache/passport-local-debs/
+
+  - action: run
+    chroot: true
+    description: Install local Passport .deb packages
+    command: |
+      set -e
+      if ls /var/cache/passport-local-debs/*.deb >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /var/cache/passport-local-debs/*.deb
+      else
+        echo "WARNING: local_debs directory had no .deb files" >&2
+        exit 1
+      fi
+      rm -rf /var/cache/passport-local-debs
+{{ else }}
+  - action: apt
+    recommends: true
+    description: Install Passport device configuration and kernel from APT
+    packages:
+      - leste-config-passport
+      - linux-image-7.3-passport
+{{ end }}
+
+  - action: pack
+    description: Checkpoint after all package installs (lets the last steps be rerun alone)
+    file: checkpoint-packages.tar.gz
+    compression: gz
+
+  - action: run
+    chroot: true
+    description: Create default user and lock both root and user passwords (key-only SSH)
+    command: |
+      set -e
+      groupadd -f bluetooth
+      # A Leste package may already have created the account.
+      id "{{ $username }}" >/dev/null 2>&1 || adduser --gecos "{{ $username }}" --disabled-password --shell /bin/bash "{{ $username }}"
+      adduser "{{ $username }}" sudo
+      adduser "{{ $username }}" bluetooth
+      adduser "{{ $username }}" plugdev
+      if getent group feedbackd >/dev/null; then
+        adduser "{{ $username }}" feedbackd
+      fi
+      # Match upstream Passport Linux: no default passwords.
+      # Maemo Leste's osso-af-startup launches Hildon as 'user' from root via runuser/su
+      # without password authentication, so locking both accounts keeps Hildon auto-login working.
+      passwd -l root
+      # '*' (no password can match) rather than '!' (locked): sshd may refuse key logins to a '!'-locked account.
+      usermod -p '*' "{{ $username }}"
+      # As upstream Passport Linux: the login account has passwordless sudo (it has no password to type).
+      echo "{{ $username }} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/10-passport
+      chmod 440 /etc/sudoers.d/10-passport
+      # Never bake SSH host keys or authorized_keys into the image; passport-import-ssh-key
+      # generates host keys on first boot and copies authorized_keys from the card's FAT p1.
+      rm -f /etc/ssh/ssh_host_* /home/{{ $username }}/.ssh/authorized_keys /root/.ssh/authorized_keys
+
+  - action: run
+    chroot: true
+    description: Configure hostname and /etc/hosts
+    command: |
+      echo "{{ $hostname }}" > /etc/hostname
+      printf '127.0.0.1  localhost  %s\n::1        localhost\n' "{{ $hostname }}" > /etc/hosts
+
+  - action: run
+    chroot: true
+    description: Generate en_US.UTF-8 locale
+    command: |
+      set -e
+      sed -i 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+      grep -q '^en_US\.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+      locale-gen
+      if command -v setlocale >/dev/null 2>&1; then
+        setlocale en_US.utf-8 en_US.utf-8
+      else
+        update-locale LANG=en_US.UTF-8
+      fi
+
+  - action: run
+    chroot: true
+    description: Configure fake-hwclock and ntpsec-ntpdate defaults
+    command: |
+      echo "2026-12-15 00:00:00" > /etc/fake-hwclock.data
+      if [ -f /etc/default/ntpsec-ntpdate ]; then
+        sed -e '/^NTPDATE_USE_NTP_CONF=/s/yes/no/' -e '/^NTPOPTIONS=/s/""/"-b -4"/' -i /etc/default/ntpsec-ntpdate
+      fi
+
+  - action: run
+    chroot: true
+    description: Configure OpenRC runlevels (matching debos-leste + sshd)
+    command: |
+      rc-update del mountnfs.sh sysinit || true
+      for svc in alsa-utils x11-common networking zzzremove-first-boot-flag; do
+        rc-update del "$svc" sysinit || true
+        rc-update add "$svc" default || true
+      done
+{{ if eq $enable_ssh_server "true" }}
+      rc-update add ssh default || true
+{{ end }}
+
+  - action: run
+    chroot: true
+    description: Fix user .gconf ownership if present and apply screen lock setting
+    command: |
+      if [ -d "/home/{{ $username }}" ]; then
+        chown -R "{{ $username }}:{{ $username }}" "/home/{{ $username }}"
+      fi
+{{ if eq $enable_screen_lock "false" }}
+      if command -v gconftool >/dev/null 2>&1; then
+        su -c 'gconftool -s /system/osso/dsm/locks/device_autolock_enabled -t bool false' "{{ $username }}" || true
+      fi
+{{ end }}
+
+  - action: run
+    chroot: true
+    description: Clean APT caches, refresh CA certs, clear machine-id, undivert invoke-rc.d
+    command: |
+      apt-get --yes --allow-remove-essential --purge autoremove || true
+      apt-get clean
+      update-ca-certificates
+      rm -f /var/lib/dbus/machine-id
+      echo uninitialized > /etc/machine-id
+      rm -f /etc/dpkg/dpkg.cfg.d/force-unsafe-io /etc/apt/apt.conf.d/80-passport-build-retries
+      [ ! -L /usr/sbin/policy-rc.d ] && rm -f /usr/sbin/policy-rc.d || true
+      rm -f /usr/sbin/invoke-rc.d
+      dpkg-divert --remove --rename /usr/sbin/invoke-rc.d
+
+  - action: pack
+    file: {{ $output }}
+    compression: xz

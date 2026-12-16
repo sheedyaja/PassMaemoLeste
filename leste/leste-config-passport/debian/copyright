@@ -1,0 +1,11 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: leste-config-passport
+
+Files: *
+Copyright: 2026 BlackBerry Passport Linux / PassDroid / Maemo Leste Passport Port contributors
+License: GPL-3.0-or-later
+ Derived from Passport Linux (Blackberry-10-Linux-Passport, GPL-3.0-or-later),
+ PassDroid parts/02-boot-glue (GPL-3.0-or-later), and Maemo Leste leste-config.
+ .
+ On Debian/Devuan systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".

@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+# OpenRC boot/default oneshot service: generate SSH host keys if missing and
+# import authorized_keys from the microSD card's FAT partition 1 before sshd starts.
+
+name="passport-import-ssh-key"
+description="Import SSH authorized_keys from BlackBerry Passport microSD FAT partition"
+
+depend() {
+	after localmount
+	before ssh
+	keyword -docker -lxc -podman -systemd-nspawn
+}
+
+start() {
+	ebegin "Checking Passport FAT partition for SSH authorized_keys"
+	/usr/sbin/passport-import-ssh-key
+	eend $?
+}

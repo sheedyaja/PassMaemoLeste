@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Hildon is laid out for ~800-pixel screens; the Passport's panel is 1440x1440. Draw at 720x720 and let the display
+# hardware scale 2x, so the UI is a usable size (tested live on the phone, 2026-12-15: touch and scrolling work).
+xrandr --output DSI-1 --scale 0.5x0.5 > /dev/null 2>&1 || true

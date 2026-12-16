@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from Passport Linux image/files/etc/tmpfiles.d/passport-gpu-on.conf
+# and passport-gpu-autosuspend.conf (upstream commit 015cc4b4), GPL-3.0-or-later.
+#
+# OpenRC boot-time companion to 80-passport-gpu-pm.rules: keeps Adreno 330
+# (fdb00000.gpu) powered on and sets autosuspend_delay_ms to 3000 ms even if
+# the GPU platform device bound before udev coldplug ran.
+
+name="passport-gpu-pm"
+description="Keep BlackBerry Passport Adreno 330 GPU powered on (autosuspend 3000 ms)"
+
+depend() {
+	after udev-settle localmount
+	before x11-common
+	keyword -docker -lxc -podman -systemd-nspawn
+}
+
+start() {
+	local gpu="/sys/devices/platform/soc/fdb00000.gpu/power"
+	if [ ! -d "$gpu" ]; then
+		ewarn "GPU power sysfs ($gpu) not found; skipping"
+		return 0
+	fi
+	ebegin "Configuring Passport Adreno 330 GPU power management"
+	[ -w "$gpu/autosuspend_delay_ms" ] && echo 3000 > "$gpu/autosuspend_delay_ms"
+	[ -w "$gpu/control" ] && echo on > "$gpu/control"
+	eend $?
+}

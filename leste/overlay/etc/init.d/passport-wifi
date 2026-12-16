@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Boot-time Wi-Fi join for SSH (see /usr/sbin/passport-wifi).
+name="passport-wifi"
+description="Join the configured Wi-Fi network at boot"
+depend() {
+	# No 'need localmount': Devuan's OpenRC has no such service and refused to start this one (2026-12-15).
+	after dbus icd2
+}
+start() {
+	ebegin "Joining Wi-Fi on wlan0"
+	/usr/sbin/passport-wifi
+	eend $?
+}
+stop() {
+	[ -f /run/passport-dhclient.pid ] && kill $(cat /run/passport-dhclient.pid) 2>/dev/null
+	[ -f /run/passport-wpa.pid ] && kill $(cat /run/passport-wpa.pid) 2>/dev/null
+	return 0
+}

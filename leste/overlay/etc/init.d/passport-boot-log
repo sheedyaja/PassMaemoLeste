@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Per-boot logs on the card's FAT partition for BB10 to read (see /usr/sbin/passport-boot-log).
+name="passport-boot-log"
+description="Write boot logs to the card's FAT partition"
+command="/usr/sbin/passport-boot-log"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+depend() {
+	after localmount
+	before passport-alive
+}

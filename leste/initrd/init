@@ -1,0 +1,136 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from Passport Linux launcher/initrd/init (upstream commit 015cc4b4) and
+# PassDroid parts/02-boot-glue/init-wrapper (deadman=180 + alive pings), GPL-3.0-or-later.
+#
+# /init of the Passport Maemo Leste initrd. It brings up the hardware that has to start from the initrd
+# (thermal policy, Wi-Fi/Bluetooth chip, microSD host), mounts the card's ext4 root (label leste-root)
+# and hands over to OpenRC/sysvinit (/sbin/init).
+# Any failure before the hand-over ends the boot with mb-end, which returns the phone to BB10.
+#
+# Changes from upstream launcher/initrd/init (every other duty unchanged and in order):
+#   - Keeps passport_handoff deadman=180 armed on every boot (power button is dead) and writes alive
+#     throughout the initrd; OpenRC service passport-alive takes over after switch_root.
+#   - Mounts root partition by LABEL=leste-root (instead of passport-root).
+#   - Verifies /sd/sbin/init and runs exec switch_root /sd /sbin/init (instead of /lib/systemd/systemd).
+#
+# Boot flags (kernel command line, set in the dtb):
+#   kx.test=1       keep the 40-minute maxrun limit (development boots); deadman stays armed either way.
+#   kx.vadc=1       load the PMIC ADC driver after Wi-Fi (the thermistor inputs of the case-temperature estimate).
+#   kx.deadman=N    override deadman seconds (60..3600; default 180). Development only.
+/bin/busybox --install -s /bin
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+# busybox put modprobe in /bin, but the kernel's module requests call /sbin/modprobe (CONFIG_MODPROBE_PATH):
+# brcmfmac's request for brcmfmac-wcc failed with -2 and Wi-Fi never attached.
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mount -t tmpfs tmpfs /tmp
+echo /bin/modprobe > /proc/sys/kernel/modprobe
+# The kernel's built-in console fonts are 8x8 and 8x16: on the 1440x1440 panel that is 180 columns of tiny text.
+# Load Terminus Bold 12x24 doubled to 24x48 (60 x 30) for everything printed from here on, installer progress included.
+# psf-load, not busybox loadfont: busybox stops at 32 pixels high. Its message goes to the kernel log.
+[ -f /lib/console-font.psf ] && psf-load /lib/console-font.psf /dev/tty1 > /dev/kmsg 2>&1
+
+P=/sys/module/passport_handoff/parameters
+DEADMAN=180
+
+say() { echo "init: $*" > /dev/kmsg; }
+alive() { echo 1 > $P/alive 2>/dev/null; }
+# On a failure, if the card's FAT partition 1 mounts, append the reason to INSTALL-LOG.txt there
+# (created by install-card's EXIT trap when the installer ran) so the reason is on the card too.
+die() {
+  say "FAIL $*"
+  if C=$(sd_card) && mkdir -p /fat && mount -t vfat /dev/${C}p1 /fat 2>/dev/null; then
+    echo "init: FAIL $*" >> /fat/INSTALL-LOG.txt
+    sync
+    umount /fat 2>/dev/null
+  fi
+  sleep 5; /sbin/mb-end "init: $*"; while :; do sleep 600; done
+}
+up() { cut -d. -f1 /proc/uptime; }
+flag() { grep -q "$1" /proc/cmdline; }
+# A thermal critical trip (hw_protection=reboot) runs /sbin/reboot, which in busybox only signals PID 1. This shell
+# is PID 1 until the hand-over and an untrapped signal to PID 1 is dropped, so trap them and return to BB10.
+trap 'say "reboot request (signal)"; /sbin/mb-end "init: reboot request"; while :; do sleep 600; done' TERM USR1 USR2
+
+# The microSD card as a block device name (mmcblkN): the one whose card type is SD, never the internal eMMC.
+sd_card() { for b in /sys/block/mmcblk*; do [ "$(cat $b/device/type 2>/dev/null)" = SD ] && { echo ${b##*/}; return 0; }; done; return 1; }
+# Install the root image from the card's own FAT partition. Runs only when the image file is there AND the
+# marker passport-install sits beside it: BB10's helper writes the marker when the user confirms
+# "Install / Reinstall" in the Linux app (the user's consent to erasing the card) and removes it on "Launch".
+install_from_card() {
+  C=$(sd_card) || return 0                # no SD card: nothing to install
+  mkdir -p /fat
+  # read-write: the live log below is written into it
+  mount -t vfat /dev/${C}p1 /fat 2>/dev/null || return 0   # FAT does not mount: nothing to install
+  [ -f /fat/passport-root.img.xz ] && [ -f /fat/passport-install ] || { umount /fat; return 0; } # not asked to install
+  say "install: image found, writing the card (this takes several minutes)"
+  # Start the RAM log install-card appends to (its default WORK is /tmp) with our own line.
+  echo "$(up) init: install: image found, writing the card" >> /tmp/install-log.txt
+  # Live log: a reset before the installer finishes loses its RAM log (one install boot died that way with
+  # nothing on the card, 2026-12-09). So this boot's init lines so far go to the card now, and install-card
+  # appends each line it says there too, synced, for as long as the card's FAT is still mounted.
+  { echo "=== install boot, live log, uptime $(up) s"; dmesg | grep 'init: '; } >> /fat/INSTALL-LOG.txt
+  sync
+  SAY_TO=/dev/kmsg LIVE_LOG=/fat/INSTALL-LOG.txt /sbin/install-card /dev/$C /fat; rc=$?
+  umount /fat 2>/dev/null
+  # The installer ran and failed: end the boot (back to BB10) rather than carrying on.
+  [ $rc -eq 0 ] || die "install failed (see INSTALL-LOG.txt on the card)"
+}
+
+say "start, uptime $(up) s"
+# Keep deadman=180 armed on every boot (power button is dead); ping alive before setting deadman so the clock
+# restarts from now. kx.deadman=N (60..3600) overrides for development boots.
+D=$(sed -n 's/.*kx\.deadman=\([0-9][0-9]*\).*/\1/p' /proc/cmdline)
+[ -n "$D" ] && [ "$D" -ge 60 ] && [ "$D" -le 3600 ] && DEADMAN=$D
+alive
+echo $DEADMAN > $P/deadman
+if flag kx.test=1; then echo 2400 > $P/maxrun; else echo 0 > $P/maxrun; fi
+say "watchdog: deadman $DEADMAN s armed, maxrun $(cat $P/maxrun 2>/dev/null) s"
+# BB10's thermal policy as a kernel module, loaded first so no userspace sits on the safety path. If it fails, the
+# dtb's critical trips still protect.
+modprobe bb10_spf2 && say "thermal: bb10_spf2 loaded" || say "thermal: bb10_spf2 FAILED, dtb trips only"
+
+# The SD hosts must not start right at boot: on this phone that was followed by a TrustZone reset. 15 s is the
+# timing every working boot used.
+while [ $(up) -lt 15 ]; do alive; sleep 1; done
+alive
+modprobe sdhci-msm || die "modprobe sdhci-msm"
+alive
+sleep 5
+alive
+modprobe brcmfmac || die "modprobe brcmfmac"
+alive
+# The ADC only after the Wi-Fi hardware: loaded before the SD host it stopped Wi-Fi from coming up.
+flag kx.vadc=1 && { modprobe qcom-spmi-vadc && say "thermal: qcom-spmi-vadc loaded" || say "thermal: qcom-spmi-vadc FAILED"; }
+[ -d /proc/device-tree/battery-thermistor ] && { modprobe thermal-generic-adc && say "thermal: battery zone loaded" || say "thermal: battery zone FAILED"; }
+# Bluetooth: hci_bcm asks for its firmware patch as soon as hci0 registers, and the patch is in this initrd.
+[ -d /proc/device-tree/soc/serial@f995d000/bluetooth ] && { modprobe hci_uart && say "bt: hci_uart loaded" || say "bt: hci_uart FAILED"; modprobe rfcomm; }
+alive
+
+# The card root. sdhci-msm polls the slot once a second, so 5 s after loading it the card is known.
+# Install or reinstall when the user asked for it in the app: write the card now (install-card erases it, image
+# and marker with it, so this happens once) and carry on into the new root; a failed install returns to BB10.
+install_from_card
+alive
+R=$(findfs LABEL=leste-root 2>/dev/null)
+[ -n "$R" ] || die "Maemo Leste is not installed on the card (root label leste-root not found)"
+mkdir -p /sd
+mount -t ext4 -o rw,noatime $R /sd || die "mount $R"
+[ -x /sd/sbin/init ] || die "no /sbin/init on $R"
+# Linux on this phone is reached over Wi-Fi only: undo a persisted 'nmcli radio wifi off' if NetworkManager is used.
+S=/sd/var/lib/NetworkManager/NetworkManager.state
+[ -f $S ] && grep -q '^WirelessEnabled=false' $S && sed -i 's/^WirelessEnabled=false/WirelessEnabled=true/' $S && say "Wi-Fi radio re-enabled"
+
+# brcmfmac asks for its firmware when the SDIO card probes, which can come seconds after the modprobe. The firmware
+# is only in this initrd, so hold the hand-over until wlan0 exists (up to 30 s).
+n=0; while [ ! -e /sys/class/net/wlan0 ] && [ $n -lt 30 ]; do alive; sleep 1; n=$((n + 1)); done
+[ -e /sys/class/net/wlan0 ] && say "wifi: wlan0 after $n s" || say "wifi: no wlan0 after $n s"
+
+umount /tmp 2>/dev/null
+# Last ping while /sys is still mounted here: /sbin/init + OpenRC passport-alive now has $DEADMAN s to start pinging.
+alive
+for m in dev proc sys; do mount --move /$m /sd/$m || die "move /$m"; done
+say "hand-over to /sbin/init at $(up) s"
+exec switch_root /sd /sbin/init

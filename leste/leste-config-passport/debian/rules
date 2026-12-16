@@ -1,0 +1,9 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+%:
+	dh $@ --with=config-package
+
+override_dh_fixperms:
+	dh_fixperms
+	chmod 0440 debian/leste-config-passport/etc/sudoers.d/10-passport.leste

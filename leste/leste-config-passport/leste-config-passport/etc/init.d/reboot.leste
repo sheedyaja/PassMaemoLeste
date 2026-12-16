@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Displaces /etc/init.d/reboot on the BlackBerry Passport.
+# Ensures any path reaching /etc/init.d/reboot stop hands off to BB10 via passport-mb-end
+# rather than invoking reboot directly.
+### BEGIN INIT INFO
+# Provides:          reboot
+# Required-Start:
+# Required-Stop:
+# Default-Start:
+# Default-Stop:      6
+# Short-Description: Return BlackBerry Passport to BB10 via passport-handoff.
+### END INIT INFO
+
+case "$1" in
+	start|status)
+		;;
+	stop)
+		exec /usr/sbin/passport-mb-end reboot
+		;;
+	*)
+		echo "Usage: $0 start|stop" >&2
+		exit 3
+		;;
+esac
+exit 0

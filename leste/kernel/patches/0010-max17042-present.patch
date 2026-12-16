@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0
+# Copied from PassDroid parts/01-kernel-config/patches/max17042-present.patch
+# (path headers normalized for patch -p1)
+--- a/drivers/power/supply/max17042_battery.c
++++ b/drivers/power/supply/max17042_battery.c
+@@ -284,10 +284,11 @@
+ 		if (ret < 0)
+ 			return ret;
+ 
+-		if (data & MAX17042_STATUS_BattAbsent)
+-			val->intval = 0;
+-		else
+-			val->intval = 1;
++		/*
++		 * Passport: the gauge's battery-detect input is not usable, BattAbsent is
++		 * set with a battery fitted. The phone cannot run without one.
++		 */
++		val->intval = 1;
+ 		break;
+ 	case POWER_SUPPLY_PROP_TECHNOLOGY:
+ 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;

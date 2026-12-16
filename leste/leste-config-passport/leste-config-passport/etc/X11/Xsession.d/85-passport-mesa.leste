@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from Passport Linux (FD_MESA_DEBUG=inorder) for X11 sessions.
+export FD_MESA_DEBUG=inorder

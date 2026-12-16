@@ -1,0 +1,73 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# After PassDroid parts/02-boot-glue/passport-boot.sh (fat-mount, per-boot log folder on the card's FAT).
+#
+# Development aid for bring-up, all on the card's FAT partition 1 (label LESTE), which BB10 reads and writes:
+#   - Logs: leste-logs/boot-N (N counts boots). Snapshots every 5 s for 5 minutes, then every 60 s, each synced,
+#     so a reset keeps the last one. BB10 reads them over its own SSH; no card move needed.
+#   - Hooks: leste-dev/hooks-early/*.sh run as root at start, leste-dev/hooks-late/*.sh 60 s later (after the
+#     desktop has started). Output goes to the boot's log folder. Lets a fix be tried by copying a script to the
+#     FAT from BB10, without rewriting the card. Only whoever can write the card's FAT (BB10 root) can add one.
+#   - Auto-return: after leste-dev/return-min minutes (default 10; 0 = never) Leste returns to BB10 through
+#     passport-mb-end, unless an SSH login was accepted or leste-dev/stay exists. A boot nobody can reach (no
+#     working screen, input or network) then ends by itself and its logs can be read from BB10. The power key
+#     is dead, so without this only a battery pull ends such a boot.
+FAT=/boot-fat
+DEV=$(blkid -L LESTE 2>/dev/null)
+kmsg() { echo "passport-boot-log: $*" > /dev/kmsg 2>/dev/null; }
+[ -n "$DEV" ] || { kmsg "no LESTE partition"; exit 0; }
+mkdir -p $FAT
+if mountpoint -q $FAT; then mount -o remount,rw $FAT; else mount -t vfat -o rw,noatime,flush $DEV $FAT; fi ||
+  { kmsg "FAT does not mount read-write"; exit 0; }
+mkdir -p $FAT/leste-logs $FAT/leste-dev/hooks-early $FAT/leste-dev/hooks-late
+n=$(( $(cat $FAT/leste-logs/count 2>/dev/null || echo 0) + 1 ))
+echo $n > $FAT/leste-logs/count
+D=$FAT/leste-logs/boot-$n
+mkdir -p $D
+kmsg "logging to leste-logs/boot-$n"
+RET=$(cat $FAT/leste-dev/return-min 2>/dev/null | tr -cd 0-9)
+RET=${RET:-10}
+
+hooks() {
+  for h in $FAT/leste-dev/$1/*.sh; do
+    [ -f "$h" ] || continue
+    echo "=== $(cat /proc/uptime) $h" >> $D/hooks.txt
+    sh "$h" >> $D/hooks.txt 2>&1
+    echo "=== rc=$?" >> $D/hooks.txt
+  done
+  sync
+}
+
+snap() {
+  dmesg > $D/dmesg.txt 2>&1
+  { echo "uptime: $(cat /proc/uptime)"; echo; rc-status -a 2>&1; } > $D/rc-status.txt
+  { lsmod; echo; cat /proc/bus/input/devices 2>&1; } > $D/modules-input.txt
+  { ip addr 2>&1; echo; ip route 2>&1; echo; iw dev 2>&1; echo; ss -ltnp 2>&1; echo
+    ps -ef 2>&1 | grep -i -e wpa -e dhc -e connui -e icd -e sshd; echo; cat /run/passport-wpa.log 2>&1 | tail -40; } \
+    > $D/net.txt 2>&1
+  ps -ef > $D/ps.txt 2>&1
+  for f in /var/log/Xorg.0.log /var/log/syslog /var/log/auth.log /var/log/boot /home/user/.xsession-errors; do
+    [ -f $f ] && tail -c 400000 $f > $D/$(basename $f).txt
+  done
+  sync
+}
+
+ssh_used() { grep -qs 'Accepted publickey' /var/log/auth.log; }
+
+hooks hooks-early
+i=0
+while :; do
+  snap
+  i=$((i + 1))
+  [ $i -eq 12 ] && hooks hooks-late
+  if [ "$RET" -gt 0 ] && [ ! -e $FAT/leste-dev/stay ] && ! ssh_used; then
+    up=$(cut -d. -f1 /proc/uptime)
+    if [ "$up" -ge $((RET * 60)) ]; then
+      echo "auto-return at uptime $up s (no SSH login, no leste-dev/stay)" >> $D/auto-return.txt
+      snap
+      kmsg "auto-return to BB10 after $RET min"
+      exec /usr/sbin/passport-mb-end auto-return
+    fi
+  fi
+  if [ $i -lt 60 ]; then sleep 5; else sleep 60; fi
+done

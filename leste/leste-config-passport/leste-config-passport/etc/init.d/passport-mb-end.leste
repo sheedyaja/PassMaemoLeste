@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+# OpenRC shutdown/reboot runlevel hook for the BlackBerry Passport hand-off exit.
+#
+# On Devuan Excalibur with OpenRC, /etc/init.d/rc maps:
+#   runlevel 0 -> openrc off && openrc shutdown && /etc/init.d/halt stop
+#   runlevel 6 -> openrc off && openrc reboot   && /etc/init.d/reboot stop
+# Adding this service to the 'shutdown' and 'reboot' runlevels ensures it runs
+# AFTER 'openrc off' has stopped all normal services (including passport-alive),
+# killed remaining processes, and run umountfs/umountroot/savecache, and BEFORE
+# /etc/init.d/halt or /etc/init.d/reboot could invoke a raw reboot()/poweroff syscall.
+
+name="passport-mb-end"
+description="BlackBerry Passport hand-off shutdown exit (return to BB10)"
+
+depend() {
+	after killprocs savecache mount-ro sendsigs umountnfs.sh umountfs umountroot
+	keyword -docker -lxc -podman -systemd-nspawn
+}
+
+start() {
+	ebegin "Handing BlackBerry Passport back to BB10"
+	/usr/sbin/passport-mb-end "${RC_RUNLEVEL:-shutdown}"
+	eend $?
+}

@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from PassDroid parts/02-boot-glue/passport-boot.sh (alive_loop), GPL-3.0-or-later.
+#
+# Feed the passport_handoff deadman timer every 15 s while Maemo Leste is running.
+# Exits immediately on SIGTERM/SIGINT when OpenRC stops passport-alive at shutdown.
+#
+# Host test overrides (unset in normal OpenRC boot):
+#   PA_ROOT     prefix for /sys and /dev paths
+#   PA_INTERVAL sleep seconds between pings (default 15)
+#   PA_ITERS    max iterations (default: unlimited)
+
+R=${PA_ROOT:-}
+IV=${PA_INTERVAL:-15}
+ALIVE="$R/sys/module/passport_handoff/parameters/alive"
+KMSG="$R/dev/kmsg"
+
+STOP=0
+trap 'STOP=1' TERM INT
+
+[ -w "$KMSG" ] && echo "passport-alive: starting keep-alive loop (interval ${IV}s)" > "$KMSG" 2>/dev/null || true
+
+i=0
+while [ "$STOP" -eq 0 ]; do
+	if [ -n "${PA_ITERS:-}" ] && [ "$i" -ge "$PA_ITERS" ]; then
+		break
+	fi
+	i=$((i + 1))
+
+	if [ -w "$ALIVE" ]; then
+		echo 1 > "$ALIVE" 2>/dev/null || true
+	fi
+
+	# Interruptible sleep so SIGTERM at shutdown stops pings immediately.
+	sleep "$IV" &
+	SLEEP_PID=$!
+	wait "$SLEEP_PID" 2>/dev/null || true
+	if [ "$STOP" -ne 0 ]; then
+		kill "$SLEEP_PID" 2>/dev/null || true
+		break
+	fi
+done
+
+[ -w "$KMSG" ] && echo "passport-alive: stopping keep-alive loop" > "$KMSG" 2>/dev/null || true
+exit 0

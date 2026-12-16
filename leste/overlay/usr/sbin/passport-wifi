@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Join the Wi-Fi network in /etc/wpa_supplicant/passport-wlan0.conf at boot, so SSH answers without the on-screen
+# connection manager: wpa_supplicant on wlan0 (brcmfmac is loaded by the initrd), then DHCP.
+C=/etc/wpa_supplicant/passport-wlan0.conf
+kmsg() { echo "passport-wifi: $*" > /dev/kmsg 2>/dev/null; }
+[ -s $C ] || { kmsg "no $C"; exit 0; }
+n=0
+until [ -d /sys/class/net/wlan0 ]; do n=$((n + 1)); [ $n -ge 30 ] && { kmsg "no wlan0"; exit 1; }; sleep 1; done
+# Leste's connection manager (icd2) starts its own wpa_supplicant on wlan0 over D-Bus; two supplicants on one
+# interface fight, so stop it. Hildon's Wi-Fi menu then has no supplicant until the next boot (development only).
+for p in $(pgrep -f 'wpa_supplicant.*-i *wlan0'); do kill $p; done
+sleep 1
+ip link set wlan0 up
+wpa_supplicant -B -i wlan0 -D nl80211 -c $C -P /run/passport-wpa.pid -f /run/passport-wpa.log || { kmsg "wpa_supplicant failed"; exit 1; }
+dhclient -nw -pf /run/passport-dhclient.pid wlan0
+kmsg "started on wlan0"
+# icd2's supplicant can be D-Bus-activated after this: for 3 minutes, stop any wlan0 supplicant that is not ours.
+( n=0; while [ $n -lt 90 ]; do
+    mine=$(cat /run/passport-wpa.pid 2>/dev/null)
+    for p in $(pgrep -f 'wpa_supplicant.*-i *wlan0'); do [ "$p" = "$mine" ] || { kill $p; kmsg "stopped a second supplicant ($p)"; }; done
+    n=$((n + 1)); sleep 2
+  done ) > /dev/null 2>&1 &
+# Report the address to the kernel log (and so to the FAT logs) once DHCP has one.
+( n=0; while [ $n -lt 60 ]; do a=$(ip -4 -o addr show wlan0 | awk '{print $4}'); [ -n "$a" ] && { kmsg "wlan0 address $a"; break; }; n=$((n + 1)); sleep 2; done ) > /dev/null 2>&1 &

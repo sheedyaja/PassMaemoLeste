@@ -1,0 +1,22 @@
+leste-config-passport (0.2-1) excalibur; urgency=medium
+
+  * Enforce key-only SSH (/etc/ssh/sshd_config.d/10-passport.conf):
+    PasswordAuthentication no, KbdInteractiveAuthentication no,
+    PermitRootLogin no.
+  * Add passwordless sudoers drop-in (/etc/sudoers.d/10-passport) for the
+    password-locked user account.
+  * Add passport-import-ssh-key OpenRC service (default runlevel, before ssh)
+    to generate SSH host keys on first boot and import authorized_keys from
+    the microSD card's FAT partition 1 (p1).
+
+ -- BlackBerry Passport Leste Port <passport-leste@localhost>  Tue, 15 Dec 2026 18:22:00 +0700
+
+leste-config-passport (0.1-1) excalibur; urgency=medium
+
+  * Initial L0 skeleton for BlackBerry Passport:
+    - OpenRC passport-alive watchdog keep-alive service
+    - OpenRC/SysV shutdown hand-off exit (passport-mb-end, halt, reboot)
+    - FD_MESA_DEBUG=inorder environment for Hildon, X11, and login shells
+    - Adreno 330 GPU always-on and 3000 ms autosuspend (udev + OpenRC)
+
+ -- BlackBerry Passport Leste Port <passport-leste@localhost>  Tue, 15 Dec 2026 17:50:00 +0700

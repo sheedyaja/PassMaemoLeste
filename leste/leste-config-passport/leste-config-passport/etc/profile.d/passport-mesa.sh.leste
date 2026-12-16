@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derived from Passport Linux image/mk-rootfs.sh and image/files/usr/local/bin/passport-session.
+# Avoid freedreno Adreno 330 batch-reordering flicker/hangs in shell/SSH/console sessions.
+export FD_MESA_DEBUG=inorder

@@ -1,0 +1,15 @@
+/etc/X11/Xsession.d/85-passport-mesa.leste
+/etc/hildon-desktop.env.leste
+/etc/init.d/halt.leste
+/etc/init.d/passport-alive.leste
+/etc/init.d/passport-gpu-pm.leste
+/etc/init.d/passport-import-ssh-key.leste
+/etc/init.d/passport-mb-end.leste
+/etc/init.d/reboot.leste
+/etc/profile.d/passport-mesa.sh.leste
+/etc/ssh/sshd_config.d/10-passport.conf.leste
+/etc/sudoers.d/10-passport.leste
+/lib/udev/rules.d/80-passport-gpu-pm.rules.leste
+/usr/sbin/passport-alive.leste
+/usr/sbin/passport-import-ssh-key.leste
+/usr/sbin/passport-mb-end.leste
