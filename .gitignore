@@ -43,3 +43,6 @@ out/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Local symlink to the build volume
+leste/upstream
