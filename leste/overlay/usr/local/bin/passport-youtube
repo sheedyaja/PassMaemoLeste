@@ -1,0 +1,14 @@
+#!/bin/sh
+# Passport YouTube: search (or paste a link), play full-screen in mpv through yt-dlp.
+# 480p H.264 by default: the Passport decodes video on the CPU.
+Q=$(zenity --entry --title="YouTube" --text="Search YouTube or paste a link:" --width=600 2>/dev/null) || exit 0
+[ -n "$Q" ] || exit 0
+case "$Q" in
+  http*|www.*|youtu*) U="$Q" ;;
+  *) U="ytdl://ytsearch1:$Q" ;;
+esac
+exec mpv --fs --force-window=immediate --hwdec=no \
+  --script-opts=ytdl_hook-ytdl_path=/usr/local/bin/yt-dlp \
+  --ytdl-format='bv*[height<=480][vcodec^=avc1]+ba/b[height<=480]/b' \
+  --ytdl-raw-options-append=js-runtimes=node \
+  "$U"

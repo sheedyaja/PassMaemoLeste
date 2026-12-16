@@ -1,0 +1,9 @@
+[Desktop Entry]
+Encoding=UTF-8
+Version=1.0
+Type=Application
+Name=YouTube
+Comment=Search and play YouTube videos (mpv + yt-dlp)
+Exec=/usr/local/bin/passport-youtube
+Icon=mpv
+X-Osso-Type=application/x-executable

@@ -147,6 +147,11 @@ actions:
       - hildon-theme-marina
       - xdotool
       - scrot
+      - firefox-esr
+      - mpv
+      - nodejs
+      - zenity
+      - fdisk
 {{ end }}
 
 {{ if eq $enable_ssh_server "true" }}

@@ -14,6 +14,8 @@ sleep 1
 ip link set wlan0 up
 wpa_supplicant -B -i wlan0 -D nl80211 -c $C -P /run/passport-wpa.pid -f /run/passport-wpa.log || { kmsg "wpa_supplicant failed"; exit 1; }
 dhclient -nw -pf /run/passport-dhclient.pid wlan0
+# Power save off: with a weak signal the sleeping radio misses packets and the phone is unreachable for minutes.
+iw dev wlan0 set power_save off 2>/dev/null || /sbin/iw dev wlan0 set power_save off 2>/dev/null
 kmsg "started on wlan0"
 # icd2's supplicant can be D-Bus-activated after this: for 3 minutes, stop any wlan0 supplicant that is not ours.
 ( n=0; while [ $n -lt 90 ]; do

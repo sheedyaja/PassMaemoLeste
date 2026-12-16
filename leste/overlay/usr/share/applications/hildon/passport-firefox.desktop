@@ -1,0 +1,9 @@
+[Desktop Entry]
+Encoding=UTF-8
+Version=1.0
+Type=Application
+Name=Firefox
+Comment=Web browser
+Exec=env MOZ_USE_XINPUT2=1 firefox-esr
+Icon=firefox-esr
+X-Osso-Type=application/x-executable
